@@ -2,7 +2,7 @@
 # Workaround for PipeWire RAOP/AirPlay discovery setting speakers to 100% volume.
 set -euo pipefail
 
-VERSION="1.3.0"
+VERSION="1.4.0"
 CONF_NAME="90-raop-fix.conf"
 LEGACY_CONF_NAME="90-no-raop.conf"
 MARKER="# Managed by fedora-pipewire-raop-volume-fix"

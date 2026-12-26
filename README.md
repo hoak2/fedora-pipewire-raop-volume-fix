@@ -15,7 +15,7 @@
 > ```
 >
 > Skript vorher ansehen: `curl -fsSL https://raw.githubusercontent.com/hoak2/fedora-pipewire-raop-volume-fix/main/install.sh | less`
-> (für reproduzierbare Installationen einen Tag in der URL verwenden, z. B. `v1.3.0`).
+> (für reproduzierbare Installationen einen Tag in der URL verwenden, z. B. `v1.4.0`).
 
 > **English summary:** On Fedora, `pipewire-config-raop` enables AirPlay/RAOP
 > discovery by default. PipeWire discovers network speakers via mDNS and sends
@@ -241,7 +241,7 @@ Direkt aus einem GitHub-Release installieren (Fedora-Version im Dateinamen
 beachten, z. B. `fc45` oder `fc44`):
 
 ```bash
-sudo dnf install https://github.com/hoak2/fedora-pipewire-raop-volume-fix/releases/download/v1.3.0/fedora-pipewire-raop-volume-fix-1.3.0-1.fc45.noarch.rpm
+sudo dnf install https://github.com/hoak2/fedora-pipewire-raop-volume-fix/releases/download/v1.4.0/fedora-pipewire-raop-volume-fix-1.4.0-1.fc45.noarch.rpm
 raop-fix status
 ```
 
@@ -249,7 +249,7 @@ Oder lokal bauen (Voraussetzung: `rpm-build`, also `sudo dnf install rpm-build`)
 
 ```bash
 ./packaging/build-rpm.sh
-sudo dnf install rpmbuild/RPMS/noarch/fedora-pipewire-raop-volume-fix-1.3.0-1.fc*.noarch.rpm
+sudo dnf install rpmbuild/RPMS/noarch/fedora-pipewire-raop-volume-fix-1.4.0-1.fc*.noarch.rpm
 raop-fix status
 ```
 

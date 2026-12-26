@@ -10,6 +10,7 @@ REMOTE_ACTION=""
 NO_RESTART=0
 DRY_RUN=0
 HOSTS=()
+SSH_OPTS=()
 
 usage() {
     cat <<'EOF'
@@ -24,6 +25,9 @@ Optionen:
   --uninstall           Fix auf den Hosts entfernen
   --no-restart          Audio-Dienste nicht neu starten
   --dry-run, -n         Nur anzeigen, was ausgefuehrt wuerde
+  --identity FILE, -i FILE
+                        SSH-Identitaetsdatei (wie ssh -i)
+  --ssh-option OPTION   Zusaetzliche SSH-Option (wie ssh -o), wiederholbar
   -h, --help            Diese Hilfe anzeigen
 
 Hinweis:
@@ -65,6 +69,16 @@ parse_args() {
             --dry-run|-n)
                 DRY_RUN=1
                 shift
+                ;;
+            --identity|-i)
+                [ "$#" -ge 2 ] || { echo "Fehler: --identity benoetigt eine Datei" >&2; exit 1; }
+                SSH_OPTS+=(-i "$2")
+                shift 2
+                ;;
+            --ssh-option|-o)
+                [ "$#" -ge 2 ] || { echo "Fehler: --ssh-option benoetigt einen Wert" >&2; exit 1; }
+                SSH_OPTS+=(-o "$2")
+                shift 2
                 ;;
             -h|--help)
                 usage
@@ -125,7 +139,7 @@ for host in "${HOSTS[@]}"; do
     fi
     # REMOTE_ARGS contains only validated flags and runs on the remote side.
     # shellcheck disable=SC2029
-    if ssh "$host" "sudo -n bash -s -- $REMOTE_ARGS" <"$INSTALLER"; then
+    if ssh "${SSH_OPTS[@]}" "$host" "sudo -n bash -s -- $REMOTE_ARGS" <"$INSTALLER"; then
         printf 'OK: %s\n' "$host"
     else
         printf 'FEHLER: %s\n' "$host" >&2

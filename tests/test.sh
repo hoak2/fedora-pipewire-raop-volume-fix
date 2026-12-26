@@ -62,6 +62,7 @@ LEGACY="$PIPEWIRE_CONF_USER_DIR/90-no-raop.conf"
 echo "1) --help"
 "$ROOT/install.sh" --help | grep -q -- '--mode soft' || fail "help fehlt"
 "$ROOT/install.sh" --help | grep -q -- '--wizard' || fail "wizard fehlt in help"
+"$ROOT/install.sh" --help | grep -q -- '--remove-cli' || fail "remove-cli fehlt in help"
 
 echo "2) --version"
 "$ROOT/install.sh" --version | grep -q '^fedora-pipewire-raop-volume-fix ' || fail "version fehlt"
@@ -150,6 +151,7 @@ echo "18) deploy --dry-run"
 OUT="$("$ROOT/deploy.sh" --dry-run --mode soft host1 host2)"
 printf '%s\n' "$OUT" | grep -q '\[dry-run\] ssh host1' || fail "deploy dry-run host1 fehlt"
 printf '%s\n' "$OUT" | grep -q -- '--mode soft' || fail "deploy dry-run mode fehlt"
+"$ROOT/deploy.sh" --dry-run --identity /tmp/test_key --ssh-option StrictHostKeyChecking=no host1 >/dev/null
 
 echo "19) Ungueltiger Modus wird abgelehnt"
 if "$ROOT/install.sh" --mode foo >/dev/null 2>&1; then
@@ -165,5 +167,19 @@ grep -q 'set-sink-mute bluez_output.AA_BB_CC_DD_EE_FF.1 0' "$FAKE_PACTL_LOG" || 
 grep -q 'set-sink-volume bluez_output.AA_BB_CC_DD_EE_FF.1 30000' "$FAKE_PACTL_LOG" || fail "Lautstaerke wurde nicht wiederhergestellt"
 unset FAKE_PACTL_SINK FAKE_PACTL_LOG
 "$ROOT/uninstall.sh" --user --no-restart >/dev/null
+
+echo "21) --remove-cli entfernt die CLI"
+"$ROOT/install.sh" --remove-cli --user >/dev/null
+[ ! -e "$HOME/.local/bin/raop-fix" ] || fail "raop-fix nicht entfernt"
+[ ! -e "$HOME/.local/bin/raop-fix-diagnose" ] || fail "raop-fix-diagnose nicht entfernt"
+
+echo "22) --remove-cli mit uninstall kombinierbar"
+"$ROOT/install.sh" --user --no-restart --install-cli >/dev/null
+"$ROOT/install.sh" --uninstall --remove-cli --user --no-restart >/dev/null
+[ ! -e "$HOME/.local/bin/raop-fix" ] || fail "Kombi: raop-fix nicht entfernt"
+[ ! -e "$HOME/.config/pipewire/pipewire.conf.d/90-raop-fix.conf" ] || fail "Kombi: Config nicht entfernt"
+
+echo "23) release.sh --help"
+"$ROOT/release.sh" --help | grep -q 'Verwendung' || fail "release help fehlt"
 
 echo "Alle Tests erfolgreich."

@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# Managed by fedora-pipewire-raop-volume-fix
 # Read-only diagnostics for the PipeWire RAOP volume issue.
 set -uo pipefail
 

@@ -137,6 +137,7 @@ diese Datei automatisch, wenn sie unverändert ist.
 | `restore` | Gesicherte Konfiguration wiederherstellen |
 | `status`, `check` | Zustand prüfen; Exit-Code 1, wenn RAOP unerwartet aktiv ist |
 | `diagnose` | ausführliche Diagnose ausgeben |
+| `remove-cli` | installierte `raop-fix`-CLI entfernen |
 
 | Flag | Bedeutung |
 |---|---|
@@ -145,6 +146,7 @@ diese Datei automatisch, wenn sie unverändert ist.
 | `--user` | Benutzerkonfiguration statt `/etc` (ohne `sudo` ausführen) |
 | `--system` | systemweit (Standard) |
 | `--install-cli` | `raop-fix` und `raop-fix-diagnose` installieren (Repo-Checkout nötig) |
+| `--remove-cli` | installierte CLI entfernen (allein oder mit `uninstall` kombiniert) |
 | `--check` | Zustand prüfen |
 | `--uninstall` | Konfiguration entfernen |
 | `--restore` | Backup wiederherstellen |
@@ -164,10 +166,15 @@ raop-fix soft
 raop-fix uninstall
 raop-fix restore
 raop-fix diagnose
+raop-fix remove-cli
 ```
 
 Ziel: `~/.local/bin/raop-fix` bei `--user`, sonst `/usr/local/bin/raop-fix`
-(plus `raop-fix-diagnose`).
+(plus `raop-fix-diagnose`). `uninstall` entfernt standardmäßig nur die
+PipeWire-Konfiguration und lässt die CLI stehen; mit `uninstall --remove-cli`
+wird beides entfernt. Wenn bereits ein RPM-Paket mit `/usr/bin/raop-fix`
+installiert ist, weist `--install-cli` auf die Überlagerung durch
+`/usr/local/bin/raop-fix` hin.
 
 ## Backup & Rollback
 
@@ -220,17 +227,34 @@ keine unnötige Konfiguration an (außer mit `--force`).
 
 Benoetigt SSH-Zugriff und passwortloses `sudo -n` auf den Zielhosts. Der
 Installer wird über stdin übertragen; das Repo muss auf den Hosts nicht
-vorhanden sein.
+vorhanden sein. Für eigene Schlüssel/SSH-Optionen gibt es `--identity`/`-i`
+und `--ssh-option`/`-o` (wiederholbar), z. B.:
+
+```bash
+./deploy.sh --identity ~/.ssh/swg-test_ed25519 \
+    --ssh-option StrictHostKeyChecking=accept-new --check swgtest@192.168.122.63
+```
 
 ## RPM-Paket
 
-Voraussetzung: `rpm-build` (`sudo dnf install rpm-build`).
+Direkt aus einem GitHub-Release installieren (Fedora-Version im Dateinamen
+beachten, z. B. `fc45` oder `fc44`):
+
+```bash
+sudo dnf install https://github.com/hoak2/fedora-pipewire-raop-volume-fix/releases/download/v1.3.0/fedora-pipewire-raop-volume-fix-1.3.0-1.fc45.noarch.rpm
+raop-fix status
+```
+
+Oder lokal bauen (Voraussetzung: `rpm-build`, also `sudo dnf install rpm-build`):
 
 ```bash
 ./packaging/build-rpm.sh
 sudo dnf install rpmbuild/RPMS/noarch/fedora-pipewire-raop-volume-fix-1.3.0-1.fc*.noarch.rpm
 raop-fix status
 ```
+
+Der CI-Workflow hängt das gebaute RPM bei jedem Tag `vX.Y.Z` automatisch an
+das GitHub-Release an.
 
 Das Paket installiert die Deaktivierungs-Konfiguration nach
 `/etc/pipewire/pipewire.conf.d/90-raop-fix.conf` sowie `raop-fix` und
@@ -272,10 +296,19 @@ nach einem PipeWire-Neustart unverändert.
 
 ```bash
 bash tests/test.sh
-shellcheck install.sh uninstall.sh diagnose.sh deploy.sh packaging/build-rpm.sh tests/test.sh
+shellcheck install.sh uninstall.sh diagnose.sh deploy.sh release.sh packaging/build-rpm.sh tests/test.sh
 ```
 
-GitHub Actions führt Tests, ShellCheck und einen RPM-Build aus.
+GitHub Actions führt Tests, ShellCheck und einen RPM-Build aus; bei Tags wird
+das RPM ans Release gehängt.
+
+Release vorbereiten (Version in `install.sh`, Spec und README hochziehen,
+Commit, Tag, optional Push + GitHub-Release):
+
+```bash
+./release.sh 1.4.0 --dry-run
+./release.sh 1.4.0 --push
+```
 
 ## Lizenz
 

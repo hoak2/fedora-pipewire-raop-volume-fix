@@ -37,11 +37,13 @@ USER_CONF_DIR="${PIPEWIRE_CONF_USER_DIR:-$REAL_HOME/.config/pipewire/pipewire.co
 MODE="disable"
 SCOPE="system"
 ACTION="install"
+ACTION_SET=0
 DRY_RUN=0
 NO_RESTART=0
 FORCE=0
 WIZARD=0
 INSTALL_CLI=0
+REMOVE_CLI=0
 TMP_FILE=""
 AUDIO_SINK=""
 AUDIO_MUTE=""
@@ -79,6 +81,7 @@ Befehle:
   restore             Gesicherte Konfiguration wiederherstellen
   status, check       Aktuellen Zustand pruefen (Exit 1, wenn RAOP aktiv ist)
   diagnose            Ausfuehrliche Diagnose ausgeben
+  remove-cli          Installierte raop-fix-CLI wieder entfernen
 
 Optionen:
   --mode disable    RAOP/AirPlay-Erkennung komplett abschalten (Standard)
@@ -90,6 +93,8 @@ Optionen:
   --system          Systemweite Konfiguration (Standard)
   --install-cli     Zusaetzlich die Befehle raop-fix und raop-fix-diagnose
                     installieren (benoetigt einen geklonten Repo-Checkout)
+  --remove-cli      Installierte CLI entfernen; mit uninstall kombinierbar
+                    fuer Konfiguration + CLI
   --dry-run, -n     Nur anzeigen, was gemacht wuerde
   --no-restart      PipeWire/WirePlumber nicht neu starten
   --force           Fremde/abweichende Konfigurationsdatei ueberschreiben
@@ -113,32 +118,44 @@ parse_args() {
         case "$1" in
             install)
                 ACTION="install"
+                ACTION_SET=1
                 shift
                 ;;
             disable)
                 MODE="disable"
                 ACTION="install"
+                ACTION_SET=1
                 shift
                 ;;
             soft)
                 MODE="soft"
                 ACTION="install"
+                ACTION_SET=1
                 shift
                 ;;
             uninstall)
                 ACTION="uninstall"
+                ACTION_SET=1
                 shift
                 ;;
             restore)
                 ACTION="restore"
+                ACTION_SET=1
                 shift
                 ;;
             status|check)
                 ACTION="check"
+                ACTION_SET=1
                 shift
                 ;;
             diagnose|diag)
                 ACTION="diagnose"
+                ACTION_SET=1
+                shift
+                ;;
+            remove-cli)
+                ACTION="remove-cli"
+                ACTION_SET=1
                 shift
                 ;;
             --mode)
@@ -164,18 +181,28 @@ parse_args() {
                 ;;
             --check)
                 ACTION="check"
+                ACTION_SET=1
                 shift
                 ;;
             --uninstall)
                 ACTION="uninstall"
+                ACTION_SET=1
                 shift
                 ;;
             --restore)
                 ACTION="restore"
+                ACTION_SET=1
                 shift
                 ;;
             --install-cli)
                 INSTALL_CLI=1
+                shift
+                ;;
+            --remove-cli)
+                REMOVE_CLI=1
+                if [ "$ACTION_SET" -eq 0 ]; then
+                    ACTION="remove-cli"
+                fi
                 shift
                 ;;
             --dry-run|-n)
@@ -213,6 +240,12 @@ parse_args() {
         disable|soft) ;;
         *) die "Ungueltiger Modus: $MODE (erlaubt: disable, soft)" ;;
     esac
+    if [ "$REMOVE_CLI" -eq 1 ] && [ "$ACTION" != "uninstall" ] && [ "$ACTION" != "remove-cli" ]; then
+        die "--remove-cli kann nur allein oder zusammen mit uninstall verwendet werden."
+    fi
+    if [ "$INSTALL_CLI" -eq 1 ] && [ "$REMOVE_CLI" -eq 1 ]; then
+        die "--install-cli und --remove-cli koennen nicht kombiniert werden."
+    fi
     debug "Aktion=$ACTION Modus=$MODE Bereich=$SCOPE Benutzer=$REAL_USER Home=$REAL_HOME"
 }
 
@@ -380,6 +413,11 @@ capture_audio_state() {
     fi
     AUDIO_SINK="$(user_pactl get-default-sink 2>/dev/null || true)"
     if [ -z "$AUDIO_SINK" ]; then
+        return 0
+    fi
+    if ! user_pactl list short sinks 2>/dev/null | awk '{print $2}' | grep -qxF "$AUDIO_SINK"; then
+        debug "Standard-Sink $AUDIO_SINK nicht in der Sink-Liste, Audio-Status wird nicht gesichert"
+        AUDIO_SINK=""
         return 0
     fi
     AUDIO_MUTE="$(user_pactl get-sink-mute "$AUDIO_SINK" 2>/dev/null || true)"
@@ -553,6 +591,10 @@ install_cli() {
         cli_dir="/usr/local/bin"
     fi
 
+    if [ "$SCOPE" = "system" ] && [ -x /usr/bin/raop-fix ]; then
+        warn "/usr/bin/raop-fix existiert (z. B. aus dem RPM-Paket); /usr/local/bin/raop-fix wuerde diese Datei ueberschatten."
+    fi
+
     if [ "$DRY_RUN" -eq 1 ]; then
         info "[dry-run] wuerde CLI installieren: $cli_dir/raop-fix, $cli_dir/raop-fix-diagnose"
         return 0
@@ -576,6 +618,36 @@ install_cli() {
         *":$cli_dir:"*) ;;
         *) info "Hinweis: $cli_dir ist nicht in PATH." ;;
     esac
+}
+
+remove_cli() {
+    local cli_dir target found=0
+    if [ "$SCOPE" = "user" ]; then
+        [ "$(id -u)" -ne 0 ] || die "Bitte --remove-cli mit --user ohne sudo ausfuehren."
+        cli_dir="$HOME/.local/bin"
+    else
+        cli_dir="/usr/local/bin"
+    fi
+
+    if [ "$DRY_RUN" -eq 1 ]; then
+        info "[dry-run] wuerde CLI entfernen: $cli_dir/raop-fix, $cli_dir/raop-fix-diagnose"
+        return 0
+    fi
+
+    for target in "$cli_dir/raop-fix" "$cli_dir/raop-fix-diagnose"; do
+        if [ -f "$target" ]; then
+            if grep -qF 'fedora-pipewire-raop-volume-fix' "$target" || [ "$FORCE" -eq 1 ]; then
+                remove_file "$target"
+                info "CLI entfernt: $target"
+                found=1
+            else
+                warn "$target wurde nicht von diesem Tool erstellt und wird nicht entfernt (--force zum Erzwingen)."
+            fi
+        fi
+    done
+    if [ "$found" -eq 0 ]; then
+        info "Keine CLI von fedora-pipewire-raop-volume-fix gefunden in $cli_dir."
+    fi
 }
 
 do_install() {
@@ -693,6 +765,10 @@ do_uninstall() {
             info "Entfernt (alte Konfiguration): $legacy"
         fi
         removed=1
+    fi
+
+    if [ "$REMOVE_CLI" -eq 1 ]; then
+        remove_cli
     fi
 
     if [ "$removed" -eq 0 ]; then
@@ -839,6 +915,7 @@ main() {
         uninstall) do_uninstall ;;
         restore) do_restore ;;
         check) do_check ;;
+        remove-cli) remove_cli ;;
         *) die "Unbekannte Aktion: $ACTION" ;;
     esac
 }

@@ -15,7 +15,7 @@
 > ```
 >
 > Skript vorher ansehen: `curl -fsSL https://raw.githubusercontent.com/hoak2/fedora-pipewire-raop-volume-fix/main/install.sh | less`
-> (für reproduzierbare Installationen einen Tag in der URL verwenden, z. B. `v1.2.0`).
+> (für reproduzierbare Installationen einen Tag in der URL verwenden, z. B. `v1.3.0`).
 
 > **English summary:** On Fedora, `pipewire-config-raop` enables AirPlay/RAOP
 > discovery by default. PipeWire discovers network speakers via mDNS and sends
@@ -177,6 +177,17 @@ das Skript vorher `<ziel>.bak` an. `--restore` stellt sie wieder her;
 Backup. Nach einem Neustart prüft das Skript, ob PipeWire läuft, und weist bei
 Problemen auf `--uninstall` hin.
 
+## Audio-Zustand nach dem Neustart
+
+Beim Neustart von PipeWire/WirePlumber kann es vorkommen, dass ein aktives
+Ausgabegerät (z. B. ein Bluetooth-Headset unter GNOME) stummgeschaltet wird
+oder seine Lautstärke verliert. Das Skript merkt sich deshalb vor dem
+Neustart den Standard-Sink, dessen Stummschaltung und Lautstärke und stellt
+beides danach wieder her. Bei Bluetooth-Sinks wartet es kurz, ob das Gerät
+wieder auftaucht; falls nicht, gibt es einen Hinweis zum erneuten Verbinden.
+Mit `RAOP_FIX_RESTORE_WAIT=10` lässt sich die Wartezeit in Sekunden erhöhen
+(Standard: 5).
+
 ## Prüfen & Diagnose
 
 ```bash
@@ -217,7 +228,7 @@ Voraussetzung: `rpm-build` (`sudo dnf install rpm-build`).
 
 ```bash
 ./packaging/build-rpm.sh
-sudo dnf install rpmbuild/RPMS/noarch/fedora-pipewire-raop-volume-fix-1.2.0-1.fc*.noarch.rpm
+sudo dnf install rpmbuild/RPMS/noarch/fedora-pipewire-raop-volume-fix-1.3.0-1.fc*.noarch.rpm
 raop-fix status
 ```
 

@@ -11,6 +11,7 @@ export PIPEWIRE_CONF_USER_DIR="$HOME/.config/pipewire/pipewire.conf.d"
 export PIPEWIRE_CONF_SYSTEM_DIR="$TMP/etc/pipewire/pipewire.conf.d"
 export RAOP_FIX_SKIP_DETECT=1
 export RAOP_FIX_SETTLE_SECONDS=0
+export RAOP_FIX_RESTORE_WAIT=0
 unset SUDO_USER || true
 
 mkdir -p "$TMP/bin"
@@ -20,7 +21,32 @@ exit 0
 EOF
 cat >"$TMP/bin/pactl" <<'EOF'
 #!/usr/bin/env bash
-exit 0
+if [ -z "${FAKE_PACTL_SINK:-}" ]; then
+    exit 0
+fi
+case "$*" in
+    "get-default-sink")
+        printf '%s\n' "$FAKE_PACTL_SINK"
+        ;;
+    "get-sink-mute "*)
+        echo "Mute: no"
+        ;;
+    "get-sink-volume "*)
+        echo "Volume: front-left: 30000 /  45% / -3.00 dB,   front-right: 30000 /  45% / -3.00 dB"
+        ;;
+    "list short sinks")
+        printf '1\t%s\tPipeWire\ts16le 2ch 48000Hz\tRUNNING\n' "$FAKE_PACTL_SINK"
+        ;;
+    "list modules short")
+        exit 0
+        ;;
+    "set-sink-mute "*|"set-sink-volume "*)
+        printf '%s\n' "$*" >>"${FAKE_PACTL_LOG:-/dev/null}"
+        ;;
+    *)
+        exit 0
+        ;;
+esac
 EOF
 chmod +x "$TMP/bin/systemctl" "$TMP/bin/pactl"
 export PATH="$TMP/bin:$PATH"
@@ -129,5 +155,15 @@ echo "19) Ungueltiger Modus wird abgelehnt"
 if "$ROOT/install.sh" --mode foo >/dev/null 2>&1; then
     fail "ungueltiger Modus akzeptiert"
 fi
+
+echo "20) Audio-Status des Standard-Sinks wird nach Neustart wiederhergestellt"
+export FAKE_PACTL_SINK="bluez_output.AA_BB_CC_DD_EE_FF.1"
+export FAKE_PACTL_LOG="$TMP/pactl.log"
+: >"$FAKE_PACTL_LOG"
+"$ROOT/install.sh" --user >/dev/null
+grep -q 'set-sink-mute bluez_output.AA_BB_CC_DD_EE_FF.1 0' "$FAKE_PACTL_LOG" || fail "Mute wurde nicht aufgehoben"
+grep -q 'set-sink-volume bluez_output.AA_BB_CC_DD_EE_FF.1 30000' "$FAKE_PACTL_LOG" || fail "Lautstaerke wurde nicht wiederhergestellt"
+unset FAKE_PACTL_SINK FAKE_PACTL_LOG
+"$ROOT/uninstall.sh" --user --no-restart >/dev/null
 
 echo "Alle Tests erfolgreich."

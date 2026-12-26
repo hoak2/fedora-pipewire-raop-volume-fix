@@ -1,5 +1,5 @@
 Name:           fedora-pipewire-raop-volume-fix
-Version:        1.2.0
+Version:        1.3.0
 Release:        1%{?dist}
 Summary:        Disable PipeWire RAOP/AirPlay discovery to prevent speakers jumping to 100%% volume
 
@@ -35,5 +35,9 @@ install -Dm755 diagnose.sh %{buildroot}%{_bindir}/raop-fix-diagnose
 %{_bindir}/raop-fix-diagnose
 
 %changelog
+* Sat Dec 26 2026 hoak2 <hoak2@users.noreply.github.com> - 1.3.0-1
+- Preserve default sink mute/volume across PipeWire restart (e.g. Bluetooth headset)
+- Initial RPM package packaging updated
+
 * Sat Dec 26 2026 hoak2 <hoak2@users.noreply.github.com> - 1.2.0-1
 - Initial RPM package

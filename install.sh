@@ -2,7 +2,7 @@
 # Workaround for PipeWire RAOP/AirPlay discovery setting speakers to 100% volume.
 set -euo pipefail
 
-VERSION="1.2.0"
+VERSION="1.3.0"
 CONF_NAME="90-raop-fix.conf"
 LEGACY_CONF_NAME="90-no-raop.conf"
 MARKER="# Managed by fedora-pipewire-raop-volume-fix"
@@ -43,6 +43,9 @@ FORCE=0
 WIZARD=0
 INSTALL_CLI=0
 TMP_FILE=""
+AUDIO_SINK=""
+AUDIO_MUTE=""
+AUDIO_VOLUME=""
 
 cleanup() {
     if [ -n "$TMP_FILE" ] && [ -f "$TMP_FILE" ]; then
@@ -357,6 +360,81 @@ user_systemctl() {
     fi
 }
 
+user_pactl() {
+    if [ "$(id -u)" -eq 0 ]; then
+        local uid
+        uid="$(id -u "$SUDO_USER")"
+        runuser -u "$SUDO_USER" -- env \
+            XDG_RUNTIME_DIR="/run/user/$uid" \
+            DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$uid/bus" \
+            LC_ALL=C pactl "$@"
+    else
+        LC_ALL=C pactl "$@"
+    fi
+}
+
+capture_audio_state() {
+    command -v pactl >/dev/null 2>&1 || return 0
+    if [ "$(id -u)" -eq 0 ] && { [ -z "${SUDO_USER:-}" ] || [ "$SUDO_USER" = "root" ]; }; then
+        return 0
+    fi
+    AUDIO_SINK="$(user_pactl get-default-sink 2>/dev/null || true)"
+    if [ -z "$AUDIO_SINK" ]; then
+        return 0
+    fi
+    AUDIO_MUTE="$(user_pactl get-sink-mute "$AUDIO_SINK" 2>/dev/null || true)"
+    AUDIO_VOLUME="$(user_pactl get-sink-volume "$AUDIO_SINK" 2>/dev/null || true)"
+    debug "Audio-Status gesichert: Sink=$AUDIO_SINK Mute=$AUDIO_MUTE"
+}
+
+restore_audio_state() {
+    if [ -z "$AUDIO_SINK" ]; then
+        return 0
+    fi
+    command -v pactl >/dev/null 2>&1 || return 0
+
+    local wait="${RAOP_FIX_RESTORE_WAIT:-5}" i=0
+    while [ "$i" -lt "$wait" ]; do
+        if user_pactl list short sinks 2>/dev/null | awk '{print $2}' | grep -qxF "$AUDIO_SINK"; then
+            break
+        fi
+        sleep 1
+        i=$((i + 1))
+    done
+
+    if ! user_pactl list short sinks 2>/dev/null | awk '{print $2}' | grep -qxF "$AUDIO_SINK"; then
+        warn "Der vorherige Standard-Ausgang ($AUDIO_SINK) ist nach dem Neustart nicht verfuegbar."
+        case "$AUDIO_SINK" in
+            bluez_output.*)
+                warn "Bluetooth-Headset ggf. in den Bluetooth-Einstellungen neu verbinden."
+                ;;
+        esac
+        return 0
+    fi
+
+    local current_default
+    current_default="$(user_pactl get-default-sink 2>/dev/null || true)"
+    if [ -n "$current_default" ] && [ "$current_default" != "$AUDIO_SINK" ]; then
+        user_pactl set-default-sink "$AUDIO_SINK" >/dev/null 2>&1 || true
+    fi
+
+    if printf '%s\n' "$AUDIO_MUTE" | grep -q 'Mute: no'; then
+        user_pactl set-sink-mute "$AUDIO_SINK" 0 >/dev/null 2>&1 || \
+            warn "Konnte die Stummschaltung fuer $AUDIO_SINK nicht aufheben."
+    elif printf '%s\n' "$AUDIO_MUTE" | grep -q 'Mute: yes'; then
+        user_pactl set-sink-mute "$AUDIO_SINK" 1 >/dev/null 2>&1 || true
+    fi
+
+    if [ -n "$AUDIO_VOLUME" ]; then
+        local raw
+        raw="$(printf '%s\n' "$AUDIO_VOLUME" | sed -n 's/.*front-left: *\([0-9][0-9]*\).*/\1/p' | head -n 1)"
+        if [ -n "$raw" ]; then
+            user_pactl set-sink-volume "$AUDIO_SINK" "$raw" >/dev/null 2>&1 || true
+        fi
+    fi
+    debug "Audio-Status wiederhergestellt fuer $AUDIO_SINK"
+}
+
 restart_services() {
     if [ "$NO_RESTART" -eq 1 ]; then
         info "Neustart der Audio-Dienste uebersprungen (--no-restart)."
@@ -373,6 +451,8 @@ restart_services() {
         return 0
     fi
 
+    capture_audio_state
+
     local rc=0
     debug "Starte PipeWire/WirePlumber neu"
     user_systemctl restart pipewire pipewire-pulse wireplumber || rc=$?
@@ -388,6 +468,7 @@ restart_services() {
         warn "PipeWire scheint nach dem Neustart nicht zu laufen."
         info "Bei Problemen hilft: ./install.sh --uninstall (oder raop-fix uninstall)"
     fi
+    restore_audio_state
 }
 
 post_install_check() {

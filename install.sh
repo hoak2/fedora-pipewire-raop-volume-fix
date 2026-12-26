@@ -506,6 +506,7 @@ do_install() {
     debug "Konfigurationsziel: $target"
 
     if [ "$FORCE" -ne 1 ] && [ ! -f "$target" ] \
+        && [ -f /etc/fedora-release ] \
         && command -v rpm >/dev/null 2>&1 \
         && ! rpm -q pipewire-config-raop >/dev/null 2>&1 \
         && ! raop_modules_loaded; then

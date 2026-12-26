@@ -17,10 +17,23 @@ jobs:
           sudo apt-get install -y -qq shellcheck
 
       - name: Shellcheck
-        run: shellcheck install.sh uninstall.sh diagnose.sh tests/test.sh
+        run: shellcheck install.sh uninstall.sh diagnose.sh deploy.sh packaging/build-rpm.sh tests/test.sh
 
       - name: Bash syntax check
-        run: bash -n install.sh uninstall.sh diagnose.sh tests/test.sh
+        run: bash -n install.sh uninstall.sh diagnose.sh deploy.sh packaging/build-rpm.sh tests/test.sh
 
       - name: Run tests
         run: bash tests/test.sh
+
+  rpm-build:
+    runs-on: ubuntu-latest
+    container: fedora:latest
+    steps:
+      - name: Install build dependencies
+        run: dnf -y install git rpm-build tar gzip
+
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Build RPM
+        run: bash packaging/build-rpm.sh

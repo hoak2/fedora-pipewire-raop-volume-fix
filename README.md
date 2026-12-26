@@ -1,16 +1,41 @@
 # Fedora: PipeWire RAOP/AirPlay setzt Lautsprecher auf 100 % Lautstärke
 
-Workaround für das Problem, dass Fedora-Rechner AirPlay-/RAOP-Lautsprecher
-(z. B. Sonos, WiiM, HomePods) ungefragt auf maximale Lautstärke stellen –
-besonders beim Herunterfahren oder Neustart, teils auch beim Wechsel des
-Energieprofils.
+> **Problem:** Ein Sonos-/AirPlay-Lautsprecher springt beim Herunterfahren oder
+> Neustart eines Fedora-Rechners auf 100 % Lautstärke – auch wenn er gar nicht
+> als Ausgabegerät ausgewählt ist.
+>
+> **Fix in 10 Sekunden:**
+> ```bash
+> curl -fsSL https://raw.githubusercontent.com/hoak2/fedora-pipewire-raop-volume-fix/main/install.sh | bash
+> ```
+>
+> **Rückgängig:**
+> ```bash
+> curl -fsSL https://raw.githubusercontent.com/hoak2/fedora-pipewire-raop-volume-fix/main/install.sh | bash -s -- --uninstall
+> ```
+>
+> Skript vorher ansehen: `curl -fsSL https://raw.githubusercontent.com/hoak2/fedora-pipewire-raop-volume-fix/main/install.sh | less`
+> (für reproduzierbare Installationen einen Tag in der URL verwenden, z. B. `v1.2.0`).
 
 > **English summary:** On Fedora, `pipewire-config-raop` enables AirPlay/RAOP
 > discovery by default. PipeWire discovers network speakers via mDNS and sends
 > volume commands even when the sink is not selected. On shutdown/session
 > teardown some receivers jump to 100 % volume. This repo disables RAOP
-> discovery system-wide (default) or keeps AirPlay but disables hardware
-> volume control (`--mode soft`).
+> discovery system-wide (default), keeps AirPlay with software-only volume
+> (`--mode soft`), provides an interactive wizard, a `raop-fix` CLI, backup/
+> restore, multi-host deploy via SSH, diagnostics and an RPM spec.
+
+## Welche Option passt zu mir?
+
+| Option | Verhalten | AirPlay bleibt? | Empfehlung |
+|---|---|---|---|
+| `--mode disable` (Standard) | RAOP-Erkennung komplett aus (`module.raop = false`) | nein | sicherste Wahl, wenn du kein AirPlay vom Linux-Rechner brauchst |
+| `--mode soft` | AirPlay bleibt, aber `raop.disable-volume = true` (Lautstärke nur in Software) | ja | wenn du AirPlay nutzen willst – nach dem Neustart testen |
+| `--wizard` | fragt interaktiv nach Modus und Geltungsbereich | je nach Wahl | für den Einstieg ohne Flags |
+| `--user` | nur `~/.config/pipewire` statt `/etc/pipewire` | je nach Modus | wenn nur ein Benutzer betroffen ist |
+| RPM-Paket | konfiguriert per Paketinstallation | nein | auf mehreren Fedora-Rechnern |
+| `dnf remove pipewire-config-raop` | gleiche Wirkung wie `disable` | nein | einfache Alternative, weniger update-sicher |
+| Sonos Volume Limit | Lautstärke-Obergrenze in der Sonos-App | – | zusätzliche Absicherung, keine Ursachenbehebung |
 
 ## Symptom
 
@@ -53,14 +78,41 @@ Bekannte Berichte:
 - Fedora Discussion: „Fedora 45 KDE changes WiiM amp volume to 100%“
   <https://discussion.fedoraproject.org/t/fedora-45-kde-changes-wiim-amp-volume-to-100/209887>
 
-## Optionen
+## Schnellstart
 
-| Option | Verhalten | AirPlay bleibt? | Empfehlung |
-|---|---|---|---|
-| `--mode disable` (Standard) | RAOP-Erkennung komplett aus (`module.raop = false`) | nein | sicherste Wahl, wenn du kein AirPlay vom Linux-Rechner brauchst |
-| `--mode soft` | AirPlay bleibt, aber `raop.disable-volume = true` (Lautstärke nur in Software) | ja | wenn du AirPlay nutzen willst – bitte nach dem Neustart testen |
-| Paket entfernen (`dnf remove pipewire-config-raop`) | gleiche Wirkung wie `disable`, aber weniger update-sicher | nein | einfache Alternative |
-| Sonos Volume Limit | Lautstärke-Obergrenze in der Sonos-App | – | zusätzliche Absicherung, keine Ursachenbehebung |
+### Einzeiler ohne Klonen
+
+```bash
+# Standard: RAOP/AirPlay deaktivieren
+curl -fsSL https://raw.githubusercontent.com/hoak2/fedora-pipewire-raop-volume-fix/main/install.sh | bash
+
+# Soft-Modus: AirPlay behalten, nur Hardware-Lautstärke aus
+curl -fsSL https://raw.githubusercontent.com/hoak2/fedora-pipewire-raop-volume-fix/main/install.sh | bash -s -- --mode soft
+
+# Status prüfen
+curl -fsSL https://raw.githubusercontent.com/hoak2/fedora-pipewire-raop-volume-fix/main/install.sh | bash -s -- --check
+
+# Rückgängig
+curl -fsSL https://raw.githubusercontent.com/hoak2/fedora-pipewire-raop-volume-fix/main/install.sh | bash -s -- --uninstall
+```
+
+### Aus dem geklonten Repo
+
+```bash
+git clone https://github.com/hoak2/fedora-pipewire-raop-volume-fix.git
+cd fedora-pipewire-raop-volume-fix
+
+./install.sh                  # systemweit, Modus disable
+./install.sh --mode soft      # systemweit, AirPlay bleibt (Soft-Modus)
+./install.sh --wizard         # interaktiv: Modus + Geltungsbereich wählen
+./install.sh --user           # nur für den eigenen Benutzer
+```
+
+Nach der Installation werden `pipewire`, `pipewire-pulse` und `wireplumber`
+neu gestartet, gefundene AirPlay-/RAOP-Geräte angezeigt und der Zustand
+automatisch geprüft. Bei `sudo ./install.sh` übernimmt das Skript den
+Benutzerbus über `SUDO_USER`; als reines `root` ohne Sitzung wird nur ein
+Hinweis ausgegeben.
 
 ### Dateien
 
@@ -70,70 +122,122 @@ Bekannte Berichte:
 Die alte Version dieses Repos nutzte `90-no-raop.conf`; `install.sh` migriert
 diese Datei automatisch, wenn sie unverändert ist.
 
-## Installation
-
-### Systemweit (Standard)
+## Befehle & Optionen
 
 ```bash
-./install.sh
+./install.sh [BEFEHL] [OPTIONEN]
 ```
 
-### AirPlay behalten (Soft-Modus)
-
-```bash
-./install.sh --mode soft
-```
-
-### Nur für den eigenen Benutzer
-
-```bash
-./install.sh --user
-```
-
-### Weitere Optionen
-
-```bash
-./install.sh --help
-```
+| Befehl | Bedeutung |
+|---|---|
+| `install` | Fix installieren (Standard) |
+| `disable` | RAOP/AirPlay-Erkennung komplett abschalten |
+| `soft` | AirPlay behalten, Hardware-Lautstärke abschalten |
+| `uninstall` | Konfiguration entfernen (Backup wird wiederhergestellt) |
+| `restore` | Gesicherte Konfiguration wiederherstellen |
+| `status`, `check` | Zustand prüfen; Exit-Code 1, wenn RAOP unerwartet aktiv ist |
+| `diagnose` | ausführliche Diagnose ausgeben |
 
 | Flag | Bedeutung |
 |---|---|
 | `--mode disable\|soft` | Modus wählen |
+| `--wizard` | interaktiv nach Modus und Geltungsbereich fragen |
 | `--user` | Benutzerkonfiguration statt `/etc` (ohne `sudo` ausführen) |
-| `--system` | Systemweit (Standard) |
-| `--check` | Zustand prüfen; Exit-Code 1, wenn RAOP noch aktiv ist |
+| `--system` | systemweit (Standard) |
+| `--install-cli` | `raop-fix` und `raop-fix-diagnose` installieren (Repo-Checkout nötig) |
+| `--check` | Zustand prüfen |
 | `--uninstall` | Konfiguration entfernen |
+| `--restore` | Backup wiederherstellen |
 | `--dry-run`, `-n` | nur anzeigen, was gemacht würde |
 | `--no-restart` | PipeWire/WirePlumber nicht neu starten |
-| `--force` | fremde/abweichende Konfigurationsdatei überschreiben |
+| `--force` | fremde/abweichende Konfigurationsdatei überschreiben (Backup als `.bak`) |
+| `--verbose`, `-v` | Debug-Ausgaben (`RAOP_FIX_DEBUG=1` geht auch) |
 
-Nach der Installation werden `pipewire`, `pipewire-pulse` und `wireplumber`
-neu gestartet. Bei `sudo ./install.sh` übernimmt das Skript den Benutzerbus
-über `SUDO_USER`; als reines `root` ohne Sitzung wird nur ein Hinweis
-ausgegeben.
+### `raop-fix`-CLI
 
-### Rückgängig machen
+Mit `--install-cli` (im geklonten Repo) stehen danach kurze Befehle bereit:
 
 ```bash
-./uninstall.sh
-# oder benutzerspezifisch:
-./uninstall.sh --user
+raop-fix status
+raop-fix disable
+raop-fix soft
+raop-fix uninstall
+raop-fix restore
+raop-fix diagnose
 ```
+
+Ziel: `~/.local/bin/raop-fix` bei `--user`, sonst `/usr/local/bin/raop-fix`
+(plus `raop-fix-diagnose`).
+
+## Backup & Rollback
+
+Wenn mit `--force` eine fremde Konfigurationsdatei überschrieben wird, legt
+das Skript vorher `<ziel>.bak` an. `--restore` stellt sie wieder her;
+`--uninstall` stellt sie ebenfalls automatisch wieder her und entfernt das
+Backup. Nach einem Neustart prüft das Skript, ob PipeWire läuft, und weist bei
+Problemen auf `--uninstall` hin.
 
 ## Prüfen & Diagnose
 
 ```bash
 ./install.sh --check
 ./diagnose.sh
+./diagnose.sh --verbose
 ```
 
 Manuell:
 
 ```bash
-pactl list modules short | grep -i raop   # sollte leer sein
-pactl list sinks short                    # kein Sonos-/RAOP-Sink mehr
+pactl list modules short | grep -i raop   # im Modus disable leer
+pactl list sinks short
 journalctl --user -b --no-pager | grep -i raop
 ```
+
+Der Installer erkennt per `avahi-browse -rtp _raop._tcp`, welche
+AirPlay-/RAOP-Geräte im Netz sichtbar sind. Ist `pipewire-config-raop` nicht
+installiert und kein RAOP-Modul geladen, meldet er „nichts zu tun“ und legt
+keine unnötige Konfiguration an (außer mit `--force`).
+
+## Mehrere Rechner per SSH
+
+```bash
+./deploy.sh --mode disable ano@vm1 ano@vm2
+./deploy.sh --check ano@vm1
+./deploy.sh --uninstall ano@vm1
+./deploy.sh --dry-run --mode soft host1 host2
+```
+
+Benoetigt SSH-Zugriff und passwortloses `sudo -n` auf den Zielhosts. Der
+Installer wird über stdin übertragen; das Repo muss auf den Hosts nicht
+vorhanden sein.
+
+## RPM-Paket
+
+Voraussetzung: `rpm-build` (`sudo dnf install rpm-build`).
+
+```bash
+./packaging/build-rpm.sh
+sudo dnf install rpmbuild/RPMS/noarch/fedora-pipewire-raop-volume-fix-1.2.0-1.fc*.noarch.rpm
+raop-fix status
+```
+
+Das Paket installiert die Deaktivierungs-Konfiguration nach
+`/etc/pipewire/pipewire.conf.d/90-raop-fix.conf` sowie `raop-fix` und
+`raop-fix-diagnose` nach `/usr/bin/`. Der Spec liegt unter
+`packaging/fedora-pipewire-raop-volume-fix.spec` und eignet sich auch für ein
+COPR-Repo (COPR-Projekt anlegen und SCM-Build bzw. SRPM hochladen).
+
+## Problem melden
+
+Wenn ein Lautsprecher trotz Fix auf 100 % springt oder etwas anderes nicht
+funktioniert:
+
+1. `./diagnose.sh` (oder `raop-fix-diagnose`) ausführen und die Ausgabe
+   kopieren.
+2. Neues Issue anlegen: <https://github.com/hoak2/fedora-pipewire-raop-volume-fix/issues/new>
+   (die Vorlage fragt nach Fedora-/PipeWire-Version, Gerät und Diagnose).
+3. Modus, Installationsweg (Skript/RPM) und ob `--mode soft` getestet wurde
+   angeben.
 
 ## Einschränkung
 
@@ -149,12 +253,18 @@ unter PipeWire ohnehin nicht.
 - WirePlumber 0.5.19
 - Sonos One (AirPlay 2 / RAOP)
 
+Der Soft-Modus wurde live mit einem Sonos One geprüft: Der RAOP-Sink wurde
+mit `raop.disable-volume: true` angelegt, die Sonos-Lautstärke blieb vor und
+nach einem PipeWire-Neustart unverändert.
+
 ## Entwicklung
 
 ```bash
 bash tests/test.sh
-shellcheck install.sh uninstall.sh diagnose.sh tests/test.sh
+shellcheck install.sh uninstall.sh diagnose.sh deploy.sh packaging/build-rpm.sh tests/test.sh
 ```
+
+GitHub Actions führt Tests, ShellCheck und einen RPM-Build aus.
 
 ## Lizenz
 

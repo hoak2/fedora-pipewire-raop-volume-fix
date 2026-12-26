@@ -9,6 +9,8 @@ export HOME="$TMP/home"
 mkdir -p "$HOME"
 export PIPEWIRE_CONF_USER_DIR="$HOME/.config/pipewire/pipewire.conf.d"
 export PIPEWIRE_CONF_SYSTEM_DIR="$TMP/etc/pipewire/pipewire.conf.d"
+export RAOP_FIX_SKIP_DETECT=1
+export RAOP_FIX_SETTLE_SECONDS=0
 unset SUDO_USER || true
 
 mkdir -p "$TMP/bin"
@@ -33,6 +35,7 @@ LEGACY="$PIPEWIRE_CONF_USER_DIR/90-no-raop.conf"
 
 echo "1) --help"
 "$ROOT/install.sh" --help | grep -q -- '--mode soft' || fail "help fehlt"
+"$ROOT/install.sh" --help | grep -q -- '--wizard' || fail "wizard fehlt in help"
 
 echo "2) --version"
 "$ROOT/install.sh" --version | grep -q '^fedora-pipewire-raop-volume-fix ' || fail "version fehlt"
@@ -55,25 +58,38 @@ echo "6) Wechsel auf soft"
 "$ROOT/install.sh" --user --no-restart --mode soft >/dev/null
 grep -q 'raop.disable-volume = true' "$CONF" || fail "soft: disable-volume fehlt"
 
-echo "7) Fremde Datei wird nicht ueberschrieben"
+echo "7) Status-Befehl (subcommand) funktioniert"
+"$ROOT/install.sh" status --user >/dev/null
+
+echo "8) Fremde Datei wird nicht ueberschrieben"
 printf '# fremd\n' >"$CONF"
 if "$ROOT/install.sh" --user --no-restart >/dev/null 2>&1; then
     fail "fremde Datei wurde ueberschrieben"
 fi
 [ "$(cat "$CONF")" = "# fremd" ] || fail "fremde Datei veraendert"
 
-echo "8) --force ueberschreibt fremde Datei"
+echo "9) --force sichert fremde Datei und ueberschreibt"
 "$ROOT/install.sh" --user --no-restart --force >/dev/null
 grep -qF '# Managed by fedora-pipewire-raop-volume-fix' "$CONF" || fail "--force hat nicht geschrieben"
+[ -f "$CONF.bak" ] || fail "Backup fehlt"
+[ "$(cat "$CONF.bak")" = "# fremd" ] || fail "Backupinhalt falsch"
 
-echo "9) Uninstall entfernt eigene Datei"
+echo "10) --restore stellt Backup wieder her"
+"$ROOT/install.sh" --user --no-restart --restore >/dev/null
+[ "$(cat "$CONF")" = "# fremd" ] || fail "restore hat nicht wiederhergestellt"
+[ ! -e "$CONF.bak" ] || fail "Backup nicht entfernt"
+
+echo "11) Uninstall entfernt eigene Datei und stellt Backup wieder her"
+"$ROOT/install.sh" --user --no-restart --force >/dev/null
 "$ROOT/uninstall.sh" --user --no-restart >/dev/null
-[ ! -e "$CONF" ] || fail "uninstall: Datei noch da"
+[ "$(cat "$CONF")" = "# fremd" ] || fail "uninstall hat Backup nicht wiederhergestellt"
+[ ! -e "$CONF.bak" ] || fail "Backup nicht entfernt"
+rm -f "$CONF"
 
-echo "10) Uninstall auf leerem Zustand ist ok"
+echo "12) Uninstall auf leerem Zustand ist ok"
 "$ROOT/uninstall.sh" --user --no-restart >/dev/null
 
-echo "11) Migration der alten 90-no-raop.conf"
+echo "13) Migration der alten 90-no-raop.conf"
 mkdir -p "$PIPEWIRE_CONF_USER_DIR"
 printf 'context.properties = {\n    module.raop = false\n}\n' >"$LEGACY"
 "$ROOT/install.sh" --user --no-restart >/dev/null
@@ -82,7 +98,34 @@ printf 'context.properties = {\n    module.raop = false\n}\n' >"$LEGACY"
 "$ROOT/uninstall.sh" --user --no-restart >/dev/null
 [ ! -e "$CONF" ] || fail "Migration: neue Datei nicht entfernt"
 
-echo "12) Ungueltiger Modus wird abgelehnt"
+echo "14) Wizard (Soft + Benutzer)"
+printf '2\n2\n' | "$ROOT/install.sh" --wizard --no-restart >/dev/null 2>&1
+[ -f "$CONF" ] || fail "Wizard: Datei fehlt"
+grep -q 'raop.disable-volume = true' "$CONF" || fail "Wizard: Soft-Modus nicht gesetzt"
+"$ROOT/uninstall.sh" --user --no-restart >/dev/null
+
+echo "15) --install-cli legt raop-fix und raop-fix-diagnose an"
+"$ROOT/install.sh" --user --no-restart --install-cli >/dev/null
+[ -x "$HOME/.local/bin/raop-fix" ] || fail "raop-fix fehlt"
+[ -x "$HOME/.local/bin/raop-fix-diagnose" ] || fail "raop-fix-diagnose fehlt"
+"$HOME/.local/bin/raop-fix" --version | grep -q '^fedora-pipewire-raop-volume-fix ' || fail "CLI version fehler"
+"$HOME/.local/bin/raop-fix" status --user >/dev/null
+"$ROOT/uninstall.sh" --user --no-restart >/dev/null
+
+echo "16) --verbose gibt Debug-Ausgaben aus"
+OUT="$("$ROOT/install.sh" --user --dry-run --no-restart --verbose 2>&1)"
+printf '%s\n' "$OUT" | grep -q '^\[debug\]' || fail "verbose: keine Debug-Ausgabe"
+[ ! -e "$CONF" ] || fail "verbose dry-run hat Datei erzeugt"
+
+echo "17) diagnose --help"
+"$ROOT/diagnose.sh" --help | grep -q 'Verwendung' || fail "diagnose help fehlt"
+
+echo "18) deploy --dry-run"
+OUT="$("$ROOT/deploy.sh" --dry-run --mode soft host1 host2)"
+printf '%s\n' "$OUT" | grep -q '\[dry-run\] ssh host1' || fail "deploy dry-run host1 fehlt"
+printf '%s\n' "$OUT" | grep -q -- '--mode soft' || fail "deploy dry-run mode fehlt"
+
+echo "19) Ungueltiger Modus wird abgelehnt"
 if "$ROOT/install.sh" --mode foo >/dev/null 2>&1; then
     fail "ungueltiger Modus akzeptiert"
 fi

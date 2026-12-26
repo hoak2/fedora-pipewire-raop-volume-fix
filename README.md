@@ -5,6 +5,13 @@ Workaround für das Problem, dass Fedora-Rechner AirPlay-/RAOP-Lautsprecher
 besonders beim Herunterfahren oder Neustart, teils auch beim Wechsel des
 Energieprofils.
 
+> **English summary:** On Fedora, `pipewire-config-raop` enables AirPlay/RAOP
+> discovery by default. PipeWire discovers network speakers via mDNS and sends
+> volume commands even when the sink is not selected. On shutdown/session
+> teardown some receivers jump to 100 % volume. This repo disables RAOP
+> discovery system-wide (default) or keeps AirPlay but disables hardware
+> volume control (`--mode soft`).
+
 ## Symptom
 
 - Ein Netzwerk-Lautsprecher (z. B. Sonos One) springt auf 100 % Lautstärke.
@@ -46,36 +53,81 @@ Bekannte Berichte:
 - Fedora Discussion: „Fedora 45 KDE changes WiiM amp volume to 100%“
   <https://discussion.fedoraproject.org/t/fedora-45-kde-changes-wiim-amp-volume-to-100/209887>
 
-## Fix
+## Optionen
 
-Die RAOP-Erkennung per PipeWire-Konfiguration abschalten:
+| Option | Verhalten | AirPlay bleibt? | Empfehlung |
+|---|---|---|---|
+| `--mode disable` (Standard) | RAOP-Erkennung komplett aus (`module.raop = false`) | nein | sicherste Wahl, wenn du kein AirPlay vom Linux-Rechner brauchst |
+| `--mode soft` | AirPlay bleibt, aber `raop.disable-volume = true` (Lautstärke nur in Software) | ja | wenn du AirPlay nutzen willst – bitte nach dem Neustart testen |
+| Paket entfernen (`dnf remove pipewire-config-raop`) | gleiche Wirkung wie `disable`, aber weniger update-sicher | nein | einfache Alternative |
+| Sonos Volume Limit | Lautstärke-Obergrenze in der Sonos-App | – | zusätzliche Absicherung, keine Ursachenbehebung |
 
-```ini
-# /etc/pipewire/pipewire.conf.d/90-no-raop.conf
-context.properties = {
-    module.raop = false
-}
-```
+### Dateien
 
-Danach die Audio-Dienste des Benutzers neu starten:
+- Systemweit: `/etc/pipewire/pipewire.conf.d/90-raop-fix.conf`
+- Pro Benutzer: `~/.config/pipewire/pipewire.conf.d/90-raop-fix.conf`
 
-```bash
-systemctl --user restart pipewire pipewire-pulse wireplumber
-```
+Die alte Version dieses Repos nutzte `90-no-raop.conf`; `install.sh` migriert
+diese Datei automatisch, wenn sie unverändert ist.
 
-### Automatisch mit Skript
+## Installation
+
+### Systemweit (Standard)
 
 ```bash
 ./install.sh
 ```
 
+### AirPlay behalten (Soft-Modus)
+
+```bash
+./install.sh --mode soft
+```
+
+### Nur für den eigenen Benutzer
+
+```bash
+./install.sh --user
+```
+
+### Weitere Optionen
+
+```bash
+./install.sh --help
+```
+
+| Flag | Bedeutung |
+|---|---|
+| `--mode disable\|soft` | Modus wählen |
+| `--user` | Benutzerkonfiguration statt `/etc` (ohne `sudo` ausführen) |
+| `--system` | Systemweit (Standard) |
+| `--check` | Zustand prüfen; Exit-Code 1, wenn RAOP noch aktiv ist |
+| `--uninstall` | Konfiguration entfernen |
+| `--dry-run`, `-n` | nur anzeigen, was gemacht würde |
+| `--no-restart` | PipeWire/WirePlumber nicht neu starten |
+| `--force` | fremde/abweichende Konfigurationsdatei überschreiben |
+
+Nach der Installation werden `pipewire`, `pipewire-pulse` und `wireplumber`
+neu gestartet. Bei `sudo ./install.sh` übernimmt das Skript den Benutzerbus
+über `SUDO_USER`; als reines `root` ohne Sitzung wird nur ein Hinweis
+ausgegeben.
+
 ### Rückgängig machen
 
 ```bash
 ./uninstall.sh
+# oder benutzerspezifisch:
+./uninstall.sh --user
 ```
 
-### Prüfen
+## Prüfen & Diagnose
+
+```bash
+./install.sh --check
+./diagnose.sh
+```
+
+Manuell:
 
 ```bash
 pactl list modules short | grep -i raop   # sollte leer sein
@@ -83,24 +135,12 @@ pactl list sinks short                    # kein Sonos-/RAOP-Sink mehr
 journalctl --user -b --no-pager | grep -i raop
 ```
 
-## Alternative
-
-Wenn du die AirPlay-Ausgabe vom Fedora-Rechner nicht brauchst, kannst du
-statt der Konfigurationsdatei auch das Paket entfernen:
-
-```bash
-sudo dnf remove pipewire-config-raop
-```
-
-Die Konfigurationsdatei ist jedoch update-sicherer, weil installierte Pakete
-bei einem Upgrade nicht automatisch wieder aktiviert werden.
-
 ## Einschränkung
 
-Dieser Fix deaktiviert die AirPlay-/RAOP-Ausgabe vom Linux-Rechner
-vollständig. Wenn du sie weiter nutzen willst, hilft dieser Workaround nicht;
-dann braucht es eine Anpassung, die die Hardware-Lautstärkesteuerung von RAOP
-abschaltet (`raop.disable-volume`).
+Im Standardmodus ist die AirPlay-/RAOP-Ausgabe vom Linux-Rechner komplett
+deaktiviert. Im Soft-Modus bleibt sie nutzbar, aber die Lautstärke wird nur
+auf dem Rechner geregelt; die physischen Lautstärketasten des Sonos wirken
+unter PipeWire ohnehin nicht.
 
 ## Getestet mit
 
@@ -108,3 +148,14 @@ abschaltet (`raop.disable-volume`).
 - PipeWire 1.6.12
 - WirePlumber 0.5.19
 - Sonos One (AirPlay 2 / RAOP)
+
+## Entwicklung
+
+```bash
+bash tests/test.sh
+shellcheck install.sh uninstall.sh diagnose.sh tests/test.sh
+```
+
+## Lizenz
+
+MIT – siehe [LICENSE](LICENSE).

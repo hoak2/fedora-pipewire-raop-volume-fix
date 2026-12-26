@@ -306,6 +306,7 @@ unter PipeWire ohnehin nicht.
 ## Getestet mit
 
 - Fedora Linux 45 (KDE Plasma Edition)
+- Fedora Workstation 45 (GNOME)
 - PipeWire 1.6.12
 - WirePlumber 0.5.19
 - Sonos One (AirPlay 2 / RAOP)

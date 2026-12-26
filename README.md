@@ -25,6 +25,28 @@
 > (`--mode soft`), provides an interactive wizard, a `raop-fix` CLI, backup/
 > restore, multi-host deploy via SSH, diagnostics and an RPM spec.
 
+## Inhaltsverzeichnis
+
+- [Welche Option passt zu mir?](#welche-option-passt-zu-mir)
+- [Symptom](#symptom)
+- [Ursache](#ursache)
+- [Schnellstart](#schnellstart)
+  - [Einzeiler ohne Klonen](#einzeiler-ohne-klonen)
+  - [Aus dem geklonten Repo](#aus-dem-geklonten-repo)
+  - [Dateien](#dateien)
+- [Befehle & Optionen](#befehle--optionen)
+  - [`raop-fix`-CLI](#raop-fix-cli)
+- [Backup & Rollback](#backup--rollback)
+- [Audio-Zustand nach dem Neustart](#audio-zustand-nach-dem-neustart)
+- [Prüfen & Diagnose](#prüfen--diagnose)
+- [Mehrere Rechner per SSH](#mehrere-rechner-per-ssh)
+- [RPM-Paket](#rpm-paket)
+- [Problem melden](#problem-melden)
+- [Einschränkung](#einschränkung)
+- [Getestet mit](#getestet-mit)
+- [Entwicklung](#entwicklung)
+- [Lizenz](#lizenz)
+
 ## Welche Option passt zu mir?
 
 | Option | Verhalten | AirPlay bleibt? | Empfehlung |
